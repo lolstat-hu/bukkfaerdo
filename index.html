@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="hu" class="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LoL Statisztika Kereső</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        lol: {
+                            gold: '#C89B3C',
+                            goldhover: '#F0E6D2',
+                            dark: '#091428',
+                            panel: '#0A1428',
+                            border: '#1E2328'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <!-- FontAwesome Ikonok -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.95);
+            box-shadow: 0 8px 32px 0 rgba(31, 38, 135, 0.1);
+        }
+        .dark .glass-panel {
+            background: rgba(10, 20, 40, 0.95); /* LoL sötétkék */
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.7);
+            border-color: #C89B3C; /* LoL arany keret */
+        }
+        @keyframes fadeInDown {
+            0% { opacity: 0; transform: translateY(-10px); }
+            100% { opacity: 1; transform: translateY(0); }
+        }
+        .animate-fade-in-down { animation: fadeInDown 0.3s ease-out forwards; }
+        
+        /* Egyedi gördítősáv (Scrollbar) a LoL stílushoz */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #091428; }
+        ::-webkit-scrollbar-thumb { background: #C89B3C; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #F0E6D2; }
+    </style>
+</head>
+<body class="bg-gray-100 dark:bg-lol-dark text-gray-800 dark:text-gray-100 min-h-screen transition-colors duration-300">
+
+    <!-- Felső vezérlők: Sötét mód és Twitch ikon -->
+    <div class="fixed top-4 left-4 flex gap-4 text-2xl z-50">
+        <button onclick="toggleDarkMode()" class="hover:text-lol-gold text-gray-600 dark:text-gray-400 transition">
+            <i id="theme-icon" class="fa-solid fa-moon"></i>
+        </button>
+        <a href="https://www.twitch.tv/bukkfaerdo" target="_blank" class="hover:text-purple-500 text-purple-600 dark:text-purple-400 transition">
+            <i class="fa-brands fa-twitch"></i>
+        </a>
+    </div>
+
+    <!-- 1. BIZTONSÁGI KAPU -->
+    <div id="login-screen" class="flex items-center justify-center min-h-screen relative z-10">
+        <div class="glass-panel p-8 rounded-2xl shadow-xl w-96 text-center animate-fade-in-down border border-gray-300 dark:border-lol-gold border-opacity-50">
+            <h1 class="text-3xl font-bold mb-6 text-blue-800 dark:text-lol-gold">Belépés</h1>
+            <input type="password" id="password-input" placeholder="Biztonsági kód" class="w-full p-3 rounded-lg border focus:outline-none focus:ring-2 focus:ring-lol-gold bg-white dark:bg-lol-dark dark:border-lol-border dark:text-white mb-4 transition">
+            <button onclick="checkPassword()" class="w-full bg-blue-700 hover:bg-blue-800 dark:bg-lol-gold dark:hover:bg-yellow-600 text-white dark:text-lol-dark font-bold py-3 rounded-lg transition shadow-md uppercase tracking-wider">Belépés</button>
+            <p id="login-error" class="text-red-500 mt-4 hidden font-semibold">Helytelen jelszó!</p>
+        </div>
+    </div>
+
+    <!-- 2. FŐ ALKALMAZÁS FELÜLET -->
+    <div id="main-app" class="hidden min-h-screen p-8 pt-20 flex flex-col items-center relative z-10">
+        <h1 class="text-4xl md:text-5xl font-extrabold mb-8 text-center bg-clip-text text-transparent bg-gradient-to-r from-blue-700 to-blue-500 dark:from-lol-goldhover dark:to-lol-gold uppercase tracking-widest drop-shadow-sm">
+            LoL Stat Kereső
+        </h1>
+        
+        <!-- Keresőmező -->
+        <div class="w-full max-w-2xl relative mb-12">
+            <input type="text" id="search-input" placeholder="Keress egy hősre (pl. Aatrox)..." class="w-full p-4 pl-12 text-lg rounded-full border-2 border-gray-300 dark:border-lol-gold shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 dark:focus:ring-lol-goldhover bg-white dark:bg-lol-panel dark:text-white transition">
+            <i class="fa-solid fa-magnifying-glass absolute left-5 top-5 text-gray-400 dark:text-lol-gold text-xl"></i>
+            <button onclick="performSearch()" class="absolute right-2 top-2 bg-blue-700 hover:bg-blue-800 dark:bg-lol-gold dark:hover:bg-yellow-600 text-white dark:text-lol-dark px-6 py-2 rounded-full font-bold transition uppercase tracking-wider">Keresés</button>
+        </div>
+
+        <!-- Kedvencek Szekció -->
+        <div class="w-full max-w-5xl mb-4 flex items-center justify-between border-b-2 border-gray-200 dark:border-lol-gold pb-2">
+            <h3 class="text-xl font-bold text-gray-700 dark:text-lol-gold uppercase tracking-widest"><i class="fa-solid fa-star mr-2"></i> Kedvenc Hősök</h3>
+        </div>
+        <div id="favorites-grid" class="grid grid-cols-2 md:grid-cols-5 gap-4 w-full max-w-5xl mb-12 min-h-[150px] content-start">
+            <!-- Ide generálódnak a kedvencek -->
+        </div>
+
+        <!-- Eredmény Konténer -->
+        <div id="result-container" class="hidden w-full max-w-3xl glass-panel p-8 rounded-3xl shadow-2xl border-2 border-gray-200 dark:border-lol-gold animate-fade-in-down relative">
+            <button onclick="closeResult()" class="absolute top-4 right-4 text-gray-500 dark:text-lol-gold hover:text-red-500 dark:hover:text-red-500 text-2xl transition">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+            <div class="flex items-center gap-6 mb-8 border-b-2 pb-6 border-gray-200 dark:border-lol-border">
+                <div class="w-24 h-24 rounded-full bg-gradient-to-br from-blue-500 to-blue-700 dark:from-lol-gold dark:to-yellow-700 flex items-center justify-center text-white dark:text-lol-dark font-bold text-5xl shadow-lg border-4 border-white dark:border-lol-panel">
+                    <span id="res-image-text">A</span>
+                </div>
+                <div class="flex flex-col">
+                    <div class="flex items-center gap-4">
+                        <h2 id="res-name" class="text-4xl font-extrabold uppercase tracking-wider text-gray-800 dark:text-lol-goldhover">Név</h2>
+                        <!-- Csillag ikon a kedvencekhez -->
+                        <i id="fav-star" onclick="toggleFavoriteCurrent()" class="fa-regular fa-star text-3xl cursor-pointer transition-all duration-200"></i>
+                    </div>
+                    <span class="text-sm font-bold text-gray-500 dark:text-lol-gold/70 uppercase tracking-widest mt-1">Bajnok Statisztikák</span>
+                </div>
+            </div>
+            <!-- Statisztikák Gride -->
+            <div id="res-stats" class="grid grid-cols-2 md:grid-cols-3 gap-6">
+                <!-- Ide generálódnak a statok -->
+            </div>
+        </div>
+    </div>
+
+    <!-- JavaScript Logika -->
+    <script>
+        // Teljes CSV Adatbázisod
+        const rawCSV = `Champion;P;Q;W;E;R
+Aatrox;-;14;20;9;120 / 100 / 80
+Ahri;-;7;9;12;140 / 120 / 100
+Akali;-;1,5;20;16;120 / 90 / 60
+Akshan;-;9;18;18;100 / 85 / 70
+Alistar;-;14;14;12;120 / 100 / 80
+Ambessa;-;14;18;13;130 / 115 / 100
+Amumu;-;3;1;9;150 / 125 / 100
+Anivia;-;11;17;4;4 / 3 / 2
+Annie;-;4;7;10;130 / 115 / 100
+Aphelios;-;9;0,8;0;120 / 110 / 100
+Ashe;-;0;18;5;100 / 80 / 60
+AurelionSol;-;3;22;12;120 / 110 / 100
+Aurora;-;9;22;15;140 / 120 / 100
+Azir;-;14;1,5;22;120 / 105 / 90
+Bard;-;11;0;22;110 / 95 / 80
+Belveth;-;1;12;20;1 / 1 / 1
+Blitzcrank;-;20;15;7;60 / 40 / 20
+Brand;-;8;10;13;100 / 90 / 80
+Braum;-;8;12;16;130 / 115 / 100
+Briar;-;13;14;16;120 / 100 / 80
+Caitlyn;-;10;0,5;16;90 / 90 / 90
+Camille;-;9;15;16;140 / 115 / 90
+Cassiopeia;-;3,5;24;0,75;120 / 100 / 80
+Chogath;-;6;11;8;80 / 70 / 60
+Corki;-;9;20;12;2 / 2 / 2
+Darius;-;9;5;26;120 / 100 / 80
+Diana;-;8;15;22;100 / 90 / 80
+Draven;-;12;12;18;100 / 90 / 80
+DrMundo;-;4;17;9;120 / 120 / 120
+Ekko;-;9;22;9;110 / 80 / 50
+Elise;-;6;12;12;3 / 3 / 3 / 3
+Evelynn;-;4;15;8;120 / 100 / 80
+Ezreal;-;5,5;8;26;120 / 105 / 90
+Fiddlesticks;-;15;10;10;140 / 110 / 80
+Fiora;-;13;24;11;110 / 90 / 70
+Fizz;-;8;7;16;120 / 100 / 80
+Galio;-;11;18;11;180 / 160 / 140
+Gangplank;-;4,5;22;0;160 / 140 / 120
+Garen;-;8;22;9;120 / 100 / 80
+Gnar;-;16;7;22;90 / 60 / 30
+Gragas;-;10;5;14;100 / 85 / 70
+Graves;-;13;26;16;100 / 80 / 60
+Gwen;-;6,5;22;13;120 / 100 / 80
+Hecarim;-;4;14;20;140 / 120 / 100
+Heimerdinger;-;1;11;11;100 / 85 / 70
+Hwei;-;10;18;13;120 / 100 / 80
+Illaoi;-;10;4;16;120 / 95 / 70
+Irelia;-;10;20;16;125 / 105 / 85
+Ivern;-;14;0,5;11;140 / 130 / 120
+Janna;-;14;8;16;130 / 115 / 100
+JarvanIV;-;10;9;12;120 / 105 / 90
+Jax;-;8;7;17;110 / 100 / 90
+Jayce;-;16;10;20;6
+Jhin;-;7;12;2;120 / 105 / 90
+Jinx;-;0,9;8;24;85 / 65 / 45
+Kaisa;-;10;22;16;130 / 100 / 70
+Kalista;-;9;30;0;160 / 140 / 120
+Karma;-;9;12;10;40 / 38 / 36 / 34
+Karthus;-;0;15;0,5;200 / 180 / 160
+Kassadin;-;10;7;21;5 / 3.5 / 2
+Katarina;-;11;15;12;75 / 60 / 45
+Kayle;-;12;15;8;160 / 120 / 80
+Kayn;-;7;13;21;120 / 100 / 80
+Kennen;-;7;13;10;120 / 120 / 120
+Khazix;-;4;9;20;100 / 85 / 70
+Kindred;-;9;18;14;160 / 140 / 120
+Kled;-;11;13;13;140 / 125 / 110
+KogMaw;-;7;17;12;2 / 1.5 / 1
+KSante;-;3,5;14;10;120 / 100 / 80
+Leblanc;-;6;15;14;45 / 35 / 25
+LeeSin;-;10;7;8;110 / 85 / 60
+Leona;-;5;14;12;90 / 75 / 60
+Lillia;-;6;14;12;150 / 130 / 110
+Lissandra;-;7;10;24;120 / 100 / 80
+Lucian;-;9;14;16;110 / 100 / 90
+Lulu;-;7;18;10;120 / 100 / 80
+Lux;-;10;12;10;60 / 50 / 40
+Malphite;-;8;10;7;130 / 115 / 100
+Malzahar;-;6;8;11;140 / 110 / 80
+Maokai;-;7;14;18;130 / 110 / 90
+MasterYi;-;20;10;14;85 / 85 / 85
+Mel;-;10;38;11;120 / 100 / 80
+Milio;-;10;29;0,5;160 / 145 / 130
+MissFortune;-;7;12;18;120 / 110 / 100
+MonkeyKing;-;8;22;10;130 / 110 / 90
+Mordekaiser;-;8;12;18;140 / 120 / 100
+Morgana;-;10;12;26;120 / 110 / 100
+Naafiri;-;9;26;11;110 / 95 / 80
+Nami;-;12;10;11;120 / 110 / 100
+Nasus;-;7,5;15;12;120 / 100 / 80
+Nautilus;-;14;12;7;120 / 100 / 80
+Neeko;-;9;16;12;120 / 105 / 90
+Nidalee;-;6;13;12;3 / 3 / 3 / 3
+Nilah;-;4;26;0,5;110 / 95 / 80
+Nocturne;-;8;20;15;140 / 115 / 90
+Nunu;-;13;14;14;110 / 100 / 90
+Olaf;-;9;16;11;100 / 90 / 80
+Orianna;-;7;7;9;110 / 95 / 80
+Ornn;-;9;12;14;140 / 120 / 100
+Pantheon;-;11;13;22;180 / 165 / 150
+Poppy;-;8;20;14;140 / 120 / 100
+Pyke;-;10;14;15;100 / 85 / 70
+Qiyana;-;7;7;11;120 / 120 / 120
+Quinn;-;11;50;12;3 / 3 / 3
+Rakan;-;11;14;0;130 / 110 / 90
+Rammus;-;12;7;12;120 / 105 / 90
+RekSai;-;4;4;6;120 / 100 / 80
+Rell;-;11;10;14;120 / 100 / 80
+Renata;-;16;28;14;150 / 130 / 110
+Renekton;-;7;16;16;120 / 100 / 80
+Rengar;-;0,25;0,25;0,25;100 / 90 / 80
+Riven;-;13;11;10;120 / 90 / 60
+Rumble;-;10;6;0,5;130 / 105 / 80
+Ryze;-;5;11;3,5;180 / 160 / 140
+Samira;-;6;30;20;5 / 5 / 5
+Sejuani;-;18;9;1,5;120 / 105 / 90
+Senna;-;15;11;26;140 / 120 / 100
+Seraphine;-;8;22;11;160 / 140 / 120
+Sett;-;9;18;16;120 / 100 / 80
+Shaco;-;13;15;8;100 / 90 / 80
+Shen;-;8;16;18;200 / 180 / 160
+Shyvana;-;10;13;12;0 / 0 / 0
+Singed;-;0;17;10;100 / 100 / 100
+Sion;-;10;15;12;140 / 100 / 60
+Sivir;-;10;12;24;120 / 100 / 80
+Skarner;-;8;10;22;120 / 105 / 90
+Smolder;-;5,5;14;24;120 / 110 / 100
+Sona;-;8;10;14;140 / 120 / 100
+Soraka;-;8;6;20;150 / 135 / 120
+Swain;-;7;22;12;120 / 120 / 120
+Sylas;-;10;12;13;80 / 55 / 30
+Syndra;-;7;12;15;120 / 100 / 80
+Taliyah;-;7;14;14;180 / 150 / 120
+Talon;-;8;9;0;100 / 80 / 60
+Taric;-;3;15;16;180 / 150 / 120
+Teemo;-;7;14;0;0.25 / 0.25 / 0.25
+Thresh;-;19;21;13;120 / 100 / 80
+Trundle;-;3,5;18;21;120 / 100 / 80
+Tryndamere;-;12;14;12;120 / 100 / 80
+TwistedFate;-;6;6;0;170 / 140 / 110
+Twitch;-;16;13;12;90 / 90 / 90
+Udyr;-;6;6;6;6 / 6 / 6 / 6 / 6 / 6
+Urgot;-;10;12;16;100 / 85 / 70
+Varus;-;16;40;18;100 / 80 / 60
+Vayne;-;6;0;20;100 / 85 / 70
+Velkoz;-;7;1,5;12;100 / 90 / 80
+Vex;-;8;16;13;140 / 120 / 100
+Vi;-;12;0;1;140 / 115 / 90
+Viego;-;5;8;14;120 / 100 / 80
+Viktor;-;9;17;12;120 / 100 / 80
+Vladimir;-;9;28;13;120 / 120 / 120
+Volibear;-;14;5;16;160 / 135 / 110
+Warwick;-;8;80;15;110 / 90 / 70
+Xayah;-;10;18;12;140 / 120 / 100
+Xerath;-;9;14;13;130 / 115 / 100
+XinZhao;-;7;12;11;120 / 110 / 100
+Yasuo;-;4;25;0,5;70 / 50 / 30
+Yone;-;4;14;22;120 / 100 / 80
+Yorick;-;6;20;12;160 / 130 / 100
+Yunara;-;0;10;9;100 / 90 / 80
+Yuumi;-;6,5;0;10;120 / 110 / 100
+Zaahen;-;10;16;10;110 / 95 / 80
+Zac;-;14;5;22;120 / 105 / 90
+Zed;-;6;20;5;120 / 110 / 100
+Zeri;-;0;12;24;80 / 75 / 70
+Ziggs;-;6;20;16;120 / 95 / 70`;
+
+        // CSV Feldolgozó
+        function parseCSV(csvText) {
+            const lines = csvText.split('\n').map(line => line.trim()).filter(line => line.length > 0);
+            const headers = lines[0].split(';').map(h => h.trim());
+            const data = [];
+            for (let i = 1; i < lines.length; i++) {
+                const values = lines[i].split(';');
+                if (values.every(v => !v.trim() || v.trim() === '-' || v.trim() === '')) continue; 
+                const obj = {};
+                headers.forEach((header, index) => {
+                    obj[header] = values[index] ? values[index].trim() : '-';
+                });
+                if (obj.Champion && obj.Champion !== '-' && obj.Champion !== '') {
+                    data.push(obj);
+                }
+            }
+            return data;
+        }
+
+        const excelData = parseCSV(rawCSV);
+
+        // Globális változók
+        let currentSearchedChamp = null;
+        let favoriteChamps = JSON.parse(localStorage.getItem('lol_favorites')) || [];
+
+        // DOM Elemek
+        const loginScreen = document.getElementById('login-screen');
+        const mainApp = document.getElementById('main-app');
+        const passInput = document.getElementById('password-input');
+        const errorMsg = document.getElementById('login-error');
+        const searchInput = document.getElementById('search-input');
+        const favoritesGrid = document.getElementById('favorites-grid');
+        const resultContainer = document.getElementById('result-container');
+        const themeIcon = document.getElementById('theme-icon');
+        const favStar = document.getElementById('fav-star');
+
+        // --- Sötét mód ---
+        function applyTheme() {
+            const savedTheme = localStorage.getItem('theme');
+            const html = document.documentElement;
+            
+            if (savedTheme === 'dark' || (!savedTheme && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+                html.classList.add('dark');
+                themeIcon.classList.remove('fa-moon');
+                themeIcon.classList.add('fa-sun');
+            } else {
+                html.classList.remove('dark');
+                themeIcon.classList.remove('fa-sun');
+                themeIcon.classList.add('fa-moon');
+            }
+        }
+        applyTheme();
+
+        function toggleDarkMode() {
+            const html = document.documentElement;
+            if (html.classList.contains('dark')) {
+                html.classList.remove('dark');
+                localStorage.setItem('theme', 'light');
+                themeIcon.classList.remove('fa-sun');
+                themeIcon.classList.add('fa-moon');
+            } else {
+                html.classList.add('dark');
+                localStorage.setItem('theme', 'dark');
+                themeIcon.classList.remove('fa-moon');
+                themeIcon.classList.add('fa-sun');
+            }
+        }
+
+        // --- Bejelentkezés ---
+        function checkPassword() {
+            const secret = [116, 101, 115, 122, 116, 50, 51, 52].map(c => String.fromCharCode(c)).join('');
+            
+            if (passInput.value === secret) {
+                loginScreen.classList.add('hidden');
+                mainApp.classList.remove('hidden');
+                initApp(); 
+            } else {
+                errorMsg.classList.remove('hidden');
+                passInput.classList.add('border-red-500');
+                setTimeout(() => passInput.classList.remove('border-red-500'), 1500);
+            }
+        }
+
+        passInput.addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') checkPassword();
+        });
+
+        // --- Alkalmazás betöltése ---
+        function initApp() {
+            renderFavorites();
+            setTimeout(() => { searchInput.focus(); }, 100);
+        }
+
+        // --- Kedvencek logikája ---
+        function saveFavorites() {
+            localStorage.setItem('lol_favorites', JSON.stringify(favoriteChamps));
+            renderFavorites();
+        }
+
+        function toggleFavoriteCurrent() {
+            if (!currentSearchedChamp) return;
+            const champName = currentSearchedChamp.Champion;
+
+            if (favoriteChamps.includes(champName)) {
+                favoriteChamps = favoriteChamps.filter(name => name !== champName);
+            } else {
+                favoriteChamps.push(champName);
+            }
+            saveFavorites();
+            updateStarUI();
+        }
+
+        function updateStarUI() {
+            if (!currentSearchedChamp) return;
+            const champName = currentSearchedChamp.Champion;
+            
+            if (favoriteChamps.includes(champName)) {
+                favStar.className = "fa-solid fa-star text-yellow-500 dark:text-lol-gold text-3xl cursor-pointer hover:scale-110 drop-shadow-[0_0_10px_rgba(200,155,60,0.8)] transition-all duration-200";
+            } else {
+                favStar.className = "fa-regular fa-star text-gray-400 dark:text-gray-500 text-3xl cursor-pointer hover:text-yellow-500 dark:hover:text-lol-gold hover:scale-110 transition-all duration-200";
+            }
+        }
+
+        function renderFavorites() {
+            favoritesGrid.innerHTML = ''; 
+            
+            if (favoriteChamps.length === 0) {
+                favoritesGrid.innerHTML = `
+                    <div class="col-span-full flex flex-col items-center justify-center p-8 text-center text-gray-500 dark:text-gray-400 border-2 border-dashed border-gray-300 dark:border-lol-border rounded-xl">
+                        <i class="fa-regular fa-star text-4xl mb-3 opacity-50"></i>
+                        <p class="font-semibold text-lg">Még nincsenek kedvenceid.</p>
+                        <p class="text-sm">Keress egy hősre és kattints a csillagra, hogy itt is megjelenjen!</p>
+                    </div>`;
+                return;
+            }
+
+            // Csak azokat jelenítjük meg, amik benne vannak a listában
+            const champsToShow = favoriteChamps.map(name => excelData.find(c => c.Champion === name)).filter(c => c !== undefined);
+
+            champsToShow.forEach(champ => {
+                const card = document.createElement('div');
+                card.className = "bg-white dark:bg-lol-panel rounded-xl p-4 cursor-pointer flex flex-col items-center justify-center gap-3 border border-gray-200 dark:border-lol-border hover:border-blue-500 dark:hover:border-lol-gold hover:shadow-[0_0_15px_rgba(200,155,60,0.3)] transition-all duration-200 group";
+                card.onclick = () => showResult(champ);
+                
+                card.innerHTML = `
+                    <div class="w-14 h-14 rounded-full bg-gradient-to-br from-gray-200 to-gray-400 dark:from-lol-border dark:to-lol-panel border-2 border-transparent group-hover:border-blue-500 dark:group-hover:border-lol-gold flex items-center justify-center text-gray-800 dark:text-lol-goldhover font-bold text-xl shadow-inner group-hover:scale-110 transition-all duration-200">
+                        ${champ.Champion.charAt(0)}
+                    </div>
+                    <span class="font-bold text-center text-sm text-gray-700 dark:text-gray-300 group-hover:text-blue-600 dark:group-hover:text-lol-gold transition-colors">${champ.Champion}</span>
+                `;
+                favoritesGrid.appendChild(card);
+            });
+        }
+
+        // --- Keresés ---
+        function performSearch() {
+            const query = searchInput.value.toLowerCase().trim();
+            if (!query) return;
+
+            // 1. Pontos egyezés
+            let found = excelData.find(c => c.Champion.toLowerCase() === query);
+            // 2. Kezdőbetűk egyezése
+            if (!found) found = excelData.find(c => c.Champion.toLowerCase().startsWith(query));
+            // 3. Tartalmazza
+            if (!found) found = excelData.find(c => c.Champion.toLowerCase().includes(query));
+            
+            if (found) {
+                showResult(found);
+            } else {
+                alert("Nem található ilyen nevű karakter az adatbázisban!");
+            }
+        }
+
+        searchInput.addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') performSearch();
+        });
+
+        // --- Eredmény megjelenítése ---
+        function showResult(champData) {
+            currentSearchedChamp = champData; // Globálisba mentjük a csillagozáshoz
+            
+            resultContainer.classList.remove('hidden');
+            resultContainer.classList.remove('animate-fade-in-down');
+            void resultContainer.offsetWidth; 
+            resultContainer.classList.add('animate-fade-in-down');
+            
+            document.getElementById('res-name').innerText = champData.Champion;
+            document.getElementById('res-image-text').innerText = champData.Champion.charAt(0);
+            
+            updateStarUI(); // Beállítja a csillagot a megjelenített hősnél
+
+            const statsContainer = document.getElementById('res-stats');
+            statsContainer.innerHTML = ''; 
+
+            for (const [key, value] of Object.entries(champData)) {
+                if (key !== 'Champion') {
+                    const statDiv = document.createElement('div');
+                    statDiv.className = "bg-gray-50 dark:bg-lol-panel p-4 rounded-xl border border-gray-200 dark:border-lol-border shadow-sm hover:border-blue-300 dark:hover:border-lol-gold/50 transition-colors";
+                    
+                    let icon = "fa-clock";
+                    let colorClass = "text-gray-500";
+                    if(key === 'P') { icon = "fa-bolt"; colorClass = "text-yellow-500"; }
+                    if(key === 'Q') { icon = "fa-khanda"; colorClass = "text-blue-500"; }
+                    if(key === 'W') { icon = "fa-shield-halved"; colorClass = "text-green-500"; }
+                    if(key === 'E') { icon = "fa-wind"; colorClass = "text-purple-500"; }
+                    if(key === 'R') { icon = "fa-fire"; colorClass = "text-red-500"; }
+
+                    statDiv.innerHTML = `
+                        <div class="text-xs text-gray-500 dark:text-gray-400 uppercase font-bold mb-2 flex items-center gap-2">
+                            <i class="fa-solid ${icon} ${colorClass} text-lg w-5 text-center"></i> ${key}
+                        </div>
+                        <div class="text-xl font-black text-gray-800 dark:text-lol-goldhover">${value}</div>
+                    `;
+                    statsContainer.appendChild(statDiv);
+                }
+            }
+
+            resultContainer.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+
+        function closeResult() {
+            resultContainer.classList.add('hidden');
+            searchInput.value = '';
+            currentSearchedChamp = null;
+        }
+    </script>
+</body>
+</html>
